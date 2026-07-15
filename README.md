@@ -2,7 +2,8 @@
 
 A frontend dashboard for managing support tickets across multiple trekking and expedition organizations. Built as a client-side simulated application with mock data — no backend required.
 
-**Deployed:** [https://field-hgn.vercel.app/](https://field-hgn.vercel.app/)
+**Repository:** [github.com/ashim086/fieldDesk](https://github.com/ashim086/fieldDesk)
+**Deployed:** [field-hgn.vercel.app](https://field-hgn.vercel.app/)
 
 ## Screenshots
 
