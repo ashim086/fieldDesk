@@ -3,9 +3,9 @@ import type { User } from "@/types/user";
 export const users: User[] = [
   {
     id: "user-sa",
-    name: "Anu Sharma",
-    email: "anu@fielddesk.io",
-    avatar: "AS",
+    name: "Ashim Thapa",
+    email: "ashim@fielddesk.io",
+    avatar: "AT",
     role: "super_admin",
     organizationId: null,
     isActive: true,
