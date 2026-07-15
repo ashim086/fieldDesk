@@ -1,12 +1,15 @@
 "use client";
 
-import { Menu, Moon, Sun } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Menu, Moon, Sun, LogOut } from "lucide-react";
 import { useTheme } from "next-themes";
 import { Button } from "@/components/ui/button";
 import { useUiStore } from "@/store/ui-store";
+import { useSessionStore } from "@/store/session-store";
+import { usePermissionStore } from "@/store/permission-store";
+import { useOrganizationStore } from "@/store/organization-store";
 import { UserSwitcher } from "@/components/common/user-switcher";
 import { OrganizationSwitcher } from "@/components/common/organization-switcher";
-import { useSessionStore } from "@/store/session-store";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   DropdownMenu,
@@ -19,9 +22,18 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 export function Navbar() {
+  const router = useRouter();
   const { setTheme, theme } = useTheme();
   const { toggleSidebar } = useUiStore();
   const currentUser = useSessionStore((s) => s.currentUser);
+
+  const handleSignOut = () => {
+    useSessionStore.getState().logout();
+    usePermissionStore.getState().setPermissionMap({ super_admin: [], auditor: [], org_admin: [], team_lead: [], agent: [] });
+    useOrganizationStore.getState().setAvailableOrganizations([]);
+    useOrganizationStore.getState().setActiveOrganization(null);
+    router.push("/");
+  };
 
   return (
     <header className="flex h-14 items-center gap-4 border-b bg-background px-4 lg:px-6">
@@ -69,8 +81,10 @@ export function Navbar() {
                 </div>
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
-              <DropdownMenuItem disabled>Settings</DropdownMenuItem>
-              <DropdownMenuItem disabled>Sign out</DropdownMenuItem>
+              <DropdownMenuItem onClick={handleSignOut}>
+                <LogOut className="mr-2 h-4 w-4" />
+                Sign out
+              </DropdownMenuItem>
             </DropdownMenuGroup>
           </DropdownMenuContent>
         </DropdownMenu>

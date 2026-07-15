@@ -3,6 +3,7 @@ import {
   createOrganization,
   getOrganizations,
   getOrganizationById,
+  getOrganizationBySlug,
   updateOrganization,
 } from "@/services/storage";
 import { delay } from "@/services/delay";
@@ -29,6 +30,16 @@ export async function fetchOrganizationById(
   await delay(200);
   if (!canAccessOrganization(id, scope)) return null;
   return getOrganizationById(id) ?? null;
+}
+
+export async function fetchOrganizationBySlug(
+  slug: string,
+  scope: OrgScope
+): Promise<Organization | null> {
+  await delay(200);
+  const org = getOrganizationBySlug(slug);
+  if (!org || !canAccessOrganization(org.id, scope)) return null;
+  return org;
 }
 
 export async function createNewOrganization(

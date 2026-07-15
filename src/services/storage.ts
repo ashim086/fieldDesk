@@ -41,6 +41,11 @@ export function getOrganizationById(id: string): Organization | undefined {
   return organization ? withOrganizationCounts(organization) : undefined;
 }
 
+export function getOrganizationBySlug(slug: string): Organization | undefined {
+  const organization = organizations.find((o) => o.slug === slug && o.isActive);
+  return organization ? withOrganizationCounts(organization) : undefined;
+}
+
 export function createOrganization(
   organization: Omit<Organization, "id" | "createdAt" | "memberCount" | "ticketCount" | "isActive" | "archivedAt">
 ): Organization {

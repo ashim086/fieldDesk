@@ -30,7 +30,7 @@ export default async function OrganizationDetailPage({ params }: PageProps) {
           title="Organization Details"
           description="View organization information and members"
         />
-        <OrganizationDetail organizationId={slug} />
+        <OrganizationDetail slug={slug} />
       </div>
     </PermissionPageGate>
   );

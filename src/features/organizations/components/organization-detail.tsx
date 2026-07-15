@@ -20,7 +20,7 @@ import { LoadingSkeleton } from "@/components/common/loading-skeleton";
 import { ErrorState } from "@/components/common/error-state";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { PermissionGate } from "@/components/permissions/permission-gate";
-import { fetchOrganizationById } from "../api/organizations";
+import { fetchOrganizationBySlug } from "../api/organizations";
 import { getUsers } from "@/services/storage";
 import { ROLE_LABELS } from "@/types/permission";
 import { OrganizationStats } from "./organization-stats";
@@ -29,22 +29,22 @@ import { useArchiveOrganization } from "../hooks/use-organizations";
 import { OrganizationFormDialog } from "./organization-form-dialog";
 
 interface OrganizationDetailProps {
-  organizationId: string;
+  slug: string;
 }
 
-export function OrganizationDetail({ organizationId }: OrganizationDetailProps) {
+export function OrganizationDetail({ slug }: OrganizationDetailProps) {
   const router = useRouter();
   const [archiveOpen, setArchiveOpen] = useState(false);
   const archiveOrganization = useArchiveOrganization();
   const { scope } = useOrganization();
   const { data: org, isLoading, error, refetch } = useQuery({
-    queryKey: ["organization", organizationId, scope.organizationId, scope.role],
-    queryFn: () => fetchOrganizationById(organizationId, scope),
+    queryKey: ["organization", slug, scope.organizationId, scope.role],
+    queryFn: () => fetchOrganizationBySlug(slug, scope),
   });
 
   const members = useMemo(
-    () => getUsers().filter((u) => u.organizationId === organizationId),
-    [organizationId]
+    () => (org ? getUsers().filter((u) => u.organizationId === org.id) : []),
+    [org]
   );
 
   if (isLoading) {
@@ -127,7 +127,7 @@ export function OrganizationDetail({ organizationId }: OrganizationDetailProps) 
         </div>
       </div>
 
-      <OrganizationStats organizationId={organizationId} />
+      {org && <OrganizationStats organizationId={org.id} />}
 
       <ConfirmDialog
         open={archiveOpen}

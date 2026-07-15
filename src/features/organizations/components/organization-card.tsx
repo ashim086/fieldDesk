@@ -58,7 +58,7 @@ export function OrganizationCard({ organization }: OrganizationCardProps) {
             Archive
           </Button>
           <Link
-            href={`/organizations/${organization.id}`}
+            href={`/organizations/${organization.slug}`}
             className="inline-flex h-7 items-center gap-1 rounded-[min(var(--radius-md),12px)] border border-border bg-background px-2.5 text-[0.8rem] font-medium hover:bg-muted hover:text-foreground"
           >
             View Details
