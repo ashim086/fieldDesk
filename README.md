@@ -8,9 +8,9 @@ A frontend dashboard for managing support tickets across multiple trekking and e
 
 | Session Simulator | Dashboard |
 |---|---|
-| ![Session](Session.png) | ![Dashboard](Dashboard.png) |
+| ![Session](public/Session.png) | ![Dashboard](public/Dashboard.png) |
 | **Ticket Management** | **Permission Matrix** |
-| ![Tickets](ticket.png) | ![Permissions](Permission.png) |
+| ![Tickets](public/ticket.png) | ![Permissions](public/Permission.png) |
 
 ## Tech Stack
 
