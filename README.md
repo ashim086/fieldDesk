@@ -2,6 +2,16 @@
 
 A frontend dashboard for managing support tickets across multiple trekking and expedition organizations. Built as a client-side simulated application with mock data — no backend required.
 
+**Deployed:** [https://field-hgn.vercel.app/](https://field-hgn.vercel.app/)
+
+## Screenshots
+
+| Session Simulator | Dashboard |
+|---|---|
+| ![Session](Session.png) | ![Dashboard](Dashboard.png) |
+| **Ticket Management** | **Permission Matrix** |
+| ![Tickets](ticket.png) | ![Permissions](Permission.png) |
+
 ## Tech Stack
 
 | Library | Purpose |
