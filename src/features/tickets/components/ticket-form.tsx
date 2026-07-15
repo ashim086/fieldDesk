@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/select";
 import { PermissionGate } from "@/components/permissions/permission-gate";
 import { useSessionStore } from "@/store/session-store";
+import { useOrganizationStore } from "@/store/organization-store";
 import { useCreateTicket, useEditTicket } from "../hooks/use-tickets";
 import {
   TICKET_STATUSES,
@@ -47,6 +48,7 @@ const ticketFormSchema = z.object({
   status: z.enum(["open", "in_progress", "resolved", "closed"]),
   assigneeId: z.string().nullable(),
   tags: z.string(),
+  organizationId: z.string(),
 });
 
 type TicketFormData = z.infer<typeof ticketFormSchema>;
@@ -65,7 +67,9 @@ export function TicketForm({ mode = "create", initialData, open: controlledOpen,
   const currentUser = useSessionStore((s) => s.currentUser);
   const { scope } = useOrganization();
   const { hasPermission } = usePermission();
+  const availableOrganizations = useOrganizationStore((s) => s.availableOrganizations);
   const canAssign = hasPermission("tickets:assign");
+  const showOrgPicker = mode === "create" && !scope.organizationId;
 
   const open = controlledOpen ?? internalOpen;
   const setOpen = controlledOnOpenChange ?? setInternalOpen;
@@ -80,6 +84,9 @@ export function TicketForm({ mode = "create", initialData, open: controlledOpen,
     handleSubmit,
     control,
     reset,
+    setValue,
+    setError,
+    clearErrors,
     formState: { errors, isSubmitting },
   } = useForm<TicketFormData>({
     resolver: zodResolver(ticketFormSchema),
@@ -90,6 +97,7 @@ export function TicketForm({ mode = "create", initialData, open: controlledOpen,
       status: "open",
       assigneeId: null,
       tags: "",
+      organizationId: "",
     },
   });
 
@@ -113,6 +121,11 @@ export function TicketForm({ mode = "create", initialData, open: controlledOpen,
       .filter(Boolean);
 
   const onSubmit = async (data: TicketFormData) => {
+    if (showOrgPicker && !data.organizationId) {
+      setError("organizationId", { message: "Organization is required" });
+      return;
+    }
+    clearErrors("organizationId");
     const tags = parseTags(data.tags);
     try {
       if (mode === "edit" && initialData) {
@@ -128,7 +141,7 @@ export function TicketForm({ mode = "create", initialData, open: controlledOpen,
           assigneeId: canAssign ? data.assigneeId ?? null : null,
           createdById: currentUser?.id ?? "",
           tags,
-          organizationId: "",
+          organizationId: showOrgPicker ? data.organizationId : (scope.organizationId ?? ""),
         });
         toast.success("Ticket created successfully");
         setOpen(false);
@@ -243,6 +256,35 @@ export function TicketForm({ mode = "create", initialData, open: controlledOpen,
                     </Select>
                   )}
                 />
+              </div>
+            )}
+            {showOrgPicker && (
+              <div className="space-y-2">
+                <Label>Organization</Label>
+                <Controller
+                  name="organizationId"
+                  control={control}
+                  render={({ field }) => (
+                    <Select
+                      value={field.value}
+                      onValueChange={(val) => { field.onChange(val); clearErrors("organizationId"); }}
+                    >
+                      <SelectTrigger className="w-full">
+                        <SelectValue placeholder="Select an organization" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {availableOrganizations.map((org) => (
+                          <SelectItem key={org.id} value={org.id}>
+                            {org.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
+                {errors.organizationId?.message && (
+                  <p className="text-sm text-destructive">{errors.organizationId.message}</p>
+                )}
               </div>
             )}
             <div className="space-y-2">

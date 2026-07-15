@@ -54,6 +54,8 @@ export function StaffCreateDialog() {
     handleSubmit,
     control,
     reset,
+    setError,
+    clearErrors,
     formState: { errors, isSubmitting },
   } = useForm<CreateStaffForm>({
     resolver: zodResolver(createStaffSchema),
@@ -86,9 +88,10 @@ export function StaffCreateDialog() {
 
   const onSubmit = async (data: CreateStaffForm) => {
     if (isPlatformUser && !data.organizationId) {
-      toast.error("Choose an organization for this staff member");
+      setError("organizationId", { message: "Organization is required for platform users" });
       return;
     }
+    clearErrors("organizationId");
 
     try {
       await createStaff.mutateAsync({
@@ -174,7 +177,7 @@ export function StaffCreateDialog() {
                   render={({ field }) => (
                     <Select
                       value={field.value ?? ""}
-                      onValueChange={(value) => field.onChange(value)}
+                      onValueChange={(value) => { field.onChange(value); clearErrors("organizationId"); }}
                     >
                       <SelectTrigger className="w-full">
                         <SelectValue placeholder="Choose organization" />
@@ -192,6 +195,9 @@ export function StaffCreateDialog() {
                     </Select>
                   )}
                 />
+                {errors.organizationId?.message && (
+                  <p className="text-sm text-destructive">{errors.organizationId.message}</p>
+                )}
               </div>
             )}
             <div className="flex items-center gap-2">

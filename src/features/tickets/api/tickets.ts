@@ -54,7 +54,7 @@ export async function createNewTicket(
   scope: OrgScope
 ): Promise<Ticket> {
   await delay(500);
-  const orgId = scope.enforce();
+  const orgId = data.organizationId || scope.enforce();
   return createTicket({ ...data, organizationId: orgId });
 }
 
