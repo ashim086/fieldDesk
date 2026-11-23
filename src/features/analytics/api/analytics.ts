@@ -1,3 +1,4 @@
+import { apiClient } from "@/lib/api-client";
 import {
   getTickets,
   getAgentPerformanceData,
@@ -50,129 +51,168 @@ function isResolved(ticket: Ticket): boolean {
 export async function fetchTicketStats(
   scope: OrgScope
 ): Promise<TicketStats> {
-  await delay(400);
-  const tickets = filterByOrg(getTickets(), scope);
-  return computeStats(tickets);
+  try {
+    const orgParam = scope.organizationId ? `?organizationId=${scope.organizationId}` : "";
+    return await apiClient.get<TicketStats>(`/analytics/stats${orgParam}`);
+  } catch {
+    await delay(400);
+    const tickets = filterByOrg(getTickets(), scope);
+    return computeStats(tickets);
+  }
 }
 
 export async function fetchTrendData(
   scope: OrgScope
 ): Promise<TrendDataPoint[]> {
-  await delay(300);
-  const tickets = filterByOrg(getTickets(), scope);
-  if (tickets.length === 0) return [];
+  try {
+    const orgParam = scope.organizationId ? `?organizationId=${scope.organizationId}` : "";
+    return await apiClient.get<TrendDataPoint[]>(`/analytics/trends${orgParam}`);
+  } catch {
+    await delay(300);
+    const tickets = filterByOrg(getTickets(), scope);
+    if (tickets.length === 0) return [];
 
-  const latestTime = Math.max(
-    ...tickets.map((ticket) => new Date(ticket.createdAt).getTime())
-  );
-  const latestDay = startOfDay(new Date(latestTime));
-  const days = Array.from({ length: 7 }, (_, index) => {
-    const date = new Date(latestDay.getTime() - (6 - index) * MS_PER_DAY);
-    return {
-      date,
-      key: date.toISOString().slice(0, 10),
-    };
-  });
+    const latestTime = Math.max(
+      ...tickets.map((ticket) => new Date(ticket.createdAt).getTime())
+    );
+    const latestDay = startOfDay(new Date(latestTime));
+    const days = Array.from({ length: 7 }, (_, index) => {
+      const date = new Date(latestDay.getTime() - (6 - index) * MS_PER_DAY);
+      return {
+        date,
+        key: date.toISOString().slice(0, 10),
+      };
+    });
 
-  return days.map((day) => ({
-    date: formatTrendLabel(day.date),
-    created: tickets.filter(
-      (ticket) => ticket.createdAt.slice(0, 10) === day.key
-    ).length,
-    resolved: tickets.filter(
-      (ticket) =>
-        isResolved(ticket) && ticket.updatedAt.slice(0, 10) === day.key
-    ).length,
-  }));
+    return days.map((day) => ({
+      date: formatTrendLabel(day.date),
+      created: tickets.filter(
+        (ticket) => ticket.createdAt.slice(0, 10) === day.key
+      ).length,
+      resolved: tickets.filter(
+        (ticket) =>
+          isResolved(ticket) && ticket.updatedAt.slice(0, 10) === day.key
+      ).length,
+    }));
+  }
 }
 
 export async function fetchAgentPerformance(
   scope: OrgScope
 ): Promise<AgentPerformance[]> {
-  await delay(300);
-  const allPerformance = getAgentPerformanceData();
-  const agents = filterByOrg(
-    getUsers().filter((u) => u.role === "agent"),
-    scope
-  );
-  return allPerformance.filter((ap) =>
-    agents.some((a) => a.id === ap.userId)
-  );
+  try {
+    const orgParam = scope.organizationId ? `?organizationId=${scope.organizationId}` : "";
+    return await apiClient.get<AgentPerformance[]>(`/analytics/agent-performance${orgParam}`);
+  } catch {
+    await delay(300);
+    const allPerformance = getAgentPerformanceData();
+    const agents = filterByOrg(
+      getUsers().filter((u) => u.role === "agent"),
+      scope
+    );
+    return allPerformance.filter((ap) =>
+      agents.some((a) => a.id === ap.userId)
+    );
+  }
 }
 
 export async function fetchStatusDistribution(
   scope: OrgScope
 ): Promise<{ name: string; value: number; color: string }[]> {
-  await delay(300);
-  const stats = await fetchTicketStats(scope);
-  return [
-    { name: "Open", value: stats.open, color: "hsl(var(--chart-1))" },
-    {
-      name: "In Progress",
-      value: stats.inProgress,
-      color: "hsl(var(--chart-2))",
-    },
-    { name: "Resolved", value: stats.resolved, color: "hsl(var(--chart-3))" },
-    { name: "Closed", value: stats.closed, color: "hsl(var(--chart-4))" },
-  ];
+  try {
+    const orgParam = scope.organizationId ? `?organizationId=${scope.organizationId}` : "";
+    return await apiClient.get<{ name: string; value: number; color: string }[]>(
+      `/analytics/distribution${orgParam}`
+    );
+  } catch {
+    await delay(300);
+    const stats = await fetchTicketStats(scope);
+    return [
+      { name: "Open", value: stats.open, color: "hsl(var(--chart-1))" },
+      {
+        name: "In Progress",
+        value: stats.inProgress,
+        color: "hsl(var(--chart-2))",
+      },
+      { name: "Resolved", value: stats.resolved, color: "hsl(var(--chart-3))" },
+      { name: "Closed", value: stats.closed, color: "hsl(var(--chart-4))" },
+    ];
+  }
 }
 
 export async function fetchOrgBreakdown(
   scope: OrgScope
 ): Promise<OrgBreakdown[]> {
-  await delay(200);
-  const tickets = filterByOrg(getTickets(), scope);
-  const organizations = getOrganizations();
-  return organizations
-    .filter((organization) =>
-      scope.isPlatformScope && !scope.organizationId
-        ? true
-        : organization.id === scope.organizationId
-    )
-    .map((organization) => ({
-      orgName: organization.name,
-      count: tickets.filter((ticket) => ticket.organizationId === organization.id)
-        .length,
-    }))
-    .filter((item) => item.count > 0);
+  try {
+    const orgParam = scope.organizationId ? `?organizationId=${scope.organizationId}` : "";
+    return await apiClient.get<OrgBreakdown[]>(`/analytics/org-breakdown${orgParam}`);
+  } catch {
+    await delay(200);
+    const tickets = filterByOrg(getTickets(), scope);
+    const organizations = getOrganizations();
+    return organizations
+      .filter((organization) =>
+        scope.isPlatformScope && !scope.organizationId
+          ? true
+          : organization.id === scope.organizationId
+      )
+      .map((organization) => ({
+        orgName: organization.name,
+        count: tickets.filter((ticket) => ticket.organizationId === organization.id)
+          .length,
+      }))
+      .filter((item) => item.count > 0);
+  }
 }
 
 export async function fetchAvgResolutionByPriority(
   scope: OrgScope
 ): Promise<AvgResolutionByPriority[]> {
-  await delay(200);
-  const tickets = filterByOrg(getTickets(), scope).filter(isResolved);
-  return [
-    { key: "critical", label: "Critical" },
-    { key: "high", label: "High" },
-    { key: "medium", label: "Medium" },
-    { key: "low", label: "Low" },
-  ].map(({ key, label }) => {
-    const priorityTickets = tickets.filter((ticket) => ticket.priority === key);
-    const totalHours = priorityTickets.reduce((sum, ticket) => {
-      const created = new Date(ticket.createdAt).getTime();
-      const updated = new Date(ticket.updatedAt).getTime();
-      return sum + Math.max(0, updated - created) / (60 * 60 * 1000);
-    }, 0);
-    return {
-      priority: label,
-      hours:
-        priorityTickets.length > 0
-          ? Math.round(totalHours / priorityTickets.length)
-          : 0,
-    };
-  });
+  try {
+    const orgParam = scope.organizationId ? `?organizationId=${scope.organizationId}` : "";
+    return await apiClient.get<AvgResolutionByPriority[]>(
+      `/analytics/avg-resolution${orgParam}`
+    );
+  } catch {
+    await delay(200);
+    const tickets = filterByOrg(getTickets(), scope).filter(isResolved);
+    return [
+      { key: "critical", label: "Critical" },
+      { key: "high", label: "High" },
+      { key: "medium", label: "Medium" },
+      { key: "low", label: "Low" },
+    ].map(({ key, label }) => {
+      const priorityTickets = tickets.filter((ticket) => ticket.priority === key);
+      const totalHours = priorityTickets.reduce((sum, ticket) => {
+        const created = new Date(ticket.createdAt).getTime();
+        const updated = new Date(ticket.updatedAt).getTime();
+        return sum + Math.max(0, updated - created) / (60 * 60 * 1000);
+      }, 0);
+      return {
+        priority: label,
+        hours:
+          priorityTickets.length > 0
+            ? Math.round(totalHours / priorityTickets.length)
+            : 0,
+      };
+    });
+  }
 }
 
 export async function fetchRecentActivity(
   scope: OrgScope
 ): Promise<Ticket[]> {
-  await delay(300);
-  const tickets = filterByOrg(getTickets(), scope);
-  return tickets
-    .sort(
-      (a, b) =>
-        new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
-    )
-    .slice(0, 8);
+  try {
+    const orgParam = scope.organizationId ? `?organizationId=${scope.organizationId}` : "";
+    return await apiClient.get<Ticket[]>(`/analytics/recent${orgParam}`);
+  } catch {
+    await delay(300);
+    const tickets = filterByOrg(getTickets(), scope);
+    return tickets
+      .sort(
+        (a, b) =>
+          new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+      )
+      .slice(0, 8);
+  }
 }
