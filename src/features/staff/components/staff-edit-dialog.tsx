@@ -31,8 +31,17 @@ import { ROLES, ROLE_LABELS } from "@/types/permission";
 import type { User } from "@/types/user";
 
 const editStaffSchema = z.object({
-  name: z.string().min(1, "Name is required"),
-  email: z.string().min(1, "Email is required").email("Invalid email format"),
+  name: z
+    .string()
+    .trim()
+    .min(1, "Name is required")
+    .max(100, "Name cannot exceed 100 characters"),
+  email: z
+    .string()
+    .trim()
+    .min(1, "Email is required")
+    .email("Invalid email format")
+    .max(255, "Email cannot exceed 255 characters"),
   role: z.enum(["super_admin", "auditor", "org_admin", "team_lead", "agent"]),
   isActive: z.boolean(),
 });
@@ -86,8 +95,8 @@ export function StaffEditDialog({ user, open: controlledOpen, onOpenChange: cont
       });
       toast.success("Staff member updated successfully");
       setOpen(false);
-    } catch {
-      toast.error("Failed to update staff member");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to update staff member");
     }
   };
 

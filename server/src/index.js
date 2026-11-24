@@ -3,6 +3,7 @@ const express = require("express");
 const cors = require("cors");
 const helmet = require("helmet");
 const morgan = require("morgan");
+const rateLimit = require("express-rate-limit");
 
 const connectDB = require("./config/db");
 const { seedDatabase } = require("./seed/seedData");
@@ -20,13 +21,26 @@ const app = express();
 const PORT = process.env.PORT || 5000;
 const CLIENT_URL = process.env.CLIENT_URL || "http://localhost:3000";
 
-// Security headers
-app.use(helmet());
+// Security headers with Helmet
+app.use(
+  helmet({
+    contentSecurityPolicy: false, // API server does not serve HTML
+    crossOriginResourcePolicy: { policy: "cross-origin" },
+  })
+);
 
 // CORS configuration
+const allowedOrigins = [CLIENT_URL, "http://localhost:3000", "http://127.0.0.1:3000"];
 app.use(
   cors({
-    origin: [CLIENT_URL, "http://localhost:3000", "http://127.0.0.1:3000"],
+    origin: (origin, callback) => {
+      // Allow requests with no origin (like mobile apps, curl, or server-to-server)
+      if (!origin || allowedOrigins.includes(origin)) {
+        callback(null, true);
+      } else {
+        callback(new Error(`CORS blocked for origin: ${origin}`));
+      }
+    },
     credentials: true,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: [
@@ -39,17 +53,32 @@ app.use(
   })
 );
 
-// Body parsers
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+// Payload size limits to protect against Denial-of-Service attacks
+app.use(express.json({ limit: "1mb" }));
+app.use(express.urlencoded({ extended: true, limit: "1mb" }));
+
+// Rate limiting - General API protection (500 requests per 15 minutes)
+const apiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 500,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many requests from this IP address, please try again later." },
+});
+
+// Stricter rate limiting for login attempts (60 attempts per 15 minutes)
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many login attempts, please try again in 15 minutes." },
+});
 
 // Request logging in development
 if (process.env.NODE_ENV !== "test") {
   app.use(morgan("dev"));
 }
-
-// Scoping middleware for multi-tenancy and RBAC
-app.use("/api", extractScope);
 
 // Health check endpoint
 app.get("/api/health", (req, res) => {
@@ -60,6 +89,13 @@ app.get("/api/health", (req, res) => {
     uptime: process.uptime(),
   });
 });
+
+// Apply rate limiters
+app.use("/api/auth", authLimiter);
+app.use("/api", apiLimiter);
+
+// Scoping middleware for multi-tenancy and RBAC
+app.use("/api", extractScope);
 
 // API Routes
 app.use("/api", authRoutes);
@@ -83,7 +119,6 @@ app.use(errorHandler);
 async function startServer() {
   try {
     await connectDB();
-    // Auto-seed if collections are empty
     await seedDatabase(false);
 
     app.listen(PORT, () => {
@@ -96,7 +131,6 @@ async function startServer() {
   }
 }
 
-// Start if executed directly
 if (require.main === module) {
   startServer();
 }

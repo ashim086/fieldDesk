@@ -37,17 +37,26 @@ import {
 } from "@/features/tickets/constants";
 import { getUsers } from "@/services/storage";
 import { filterByOrg } from "@/lib/organization-filter";
+import { useUsers } from "@/features/auth/hooks/use-auth";
 import { useOrganization } from "@/hooks/use-organization";
 import { usePermission } from "@/hooks/use-permission";
 import type { Ticket } from "@/features/tickets/types";
 
 const ticketFormSchema = z.object({
-  title: z.string().min(1, "Title is required"),
-  description: z.string().min(1, "Description is required"),
+  title: z
+    .string()
+    .trim()
+    .min(1, "Title is required")
+    .max(200, "Title cannot exceed 200 characters"),
+  description: z
+    .string()
+    .trim()
+    .min(1, "Description is required")
+    .max(5000, "Description cannot exceed 5000 characters"),
   priority: z.enum(["low", "medium", "high", "critical"]),
   status: z.enum(["open", "in_progress", "resolved", "closed"]),
   assigneeId: z.string().nullable(),
-  tags: z.string(),
+  tags: z.string().max(300, "Tags string cannot exceed 300 characters"),
   organizationId: z.string(),
 });
 
@@ -74,9 +83,11 @@ export function TicketForm({ mode = "create", initialData, open: controlledOpen,
   const open = controlledOpen ?? internalOpen;
   const setOpen = controlledOnOpenChange ?? setInternalOpen;
 
+  const { data: allUsers = [] } = useUsers();
+  const sourceUsers = allUsers.length > 0 ? allUsers : getUsers();
   const users = useMemo(
-    () => filterByOrg(getUsers().filter((u) => u.organizationId !== null), scope),
-    [scope]
+    () => filterByOrg(sourceUsers.filter((u) => u.organizationId !== null), scope),
+    [sourceUsers, scope]
   );
 
   const {
@@ -147,8 +158,14 @@ export function TicketForm({ mode = "create", initialData, open: controlledOpen,
         setOpen(false);
         reset();
       }
-    } catch {
-      toast.error(mode === "edit" ? "Failed to update ticket" : "Failed to create ticket");
+    } catch (err) {
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : mode === "edit"
+          ? "Failed to update ticket"
+          : "Failed to create ticket"
+      );
     }
   };
 

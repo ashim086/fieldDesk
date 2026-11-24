@@ -26,12 +26,22 @@ import {
 import type { Organization } from "@/types/organization";
 
 const organizationSchema = z.object({
-  name: z.string().min(1, "Name is required"),
+  name: z
+    .string()
+    .trim()
+    .min(2, "Name must be at least 2 characters")
+    .max(100, "Name cannot exceed 100 characters"),
   slug: z
     .string()
-    .min(1, "Slug is required")
+    .trim()
+    .min(2, "Slug must be at least 2 characters")
+    .max(50, "Slug cannot exceed 50 characters")
     .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Use lowercase words separated by hyphens"),
-  description: z.string().min(1, "Description is required"),
+  description: z
+    .string()
+    .trim()
+    .min(5, "Description must be at least 5 characters")
+    .max(1000, "Description cannot exceed 1000 characters"),
 });
 
 type OrganizationFormData = z.infer<typeof organizationSchema>;
@@ -98,9 +108,11 @@ export function OrganizationFormDialog({
       }
       setOpen(false);
       reset();
-    } catch {
+    } catch (err) {
       toast.error(
-        mode === "edit"
+        err instanceof Error
+          ? err.message
+          : mode === "edit"
           ? "Failed to update organization"
           : "Failed to create organization"
       );

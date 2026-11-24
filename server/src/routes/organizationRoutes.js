@@ -3,7 +3,7 @@ const router = express.Router();
 const Organization = require("../models/Organization");
 const User = require("../models/User");
 const Ticket = require("../models/Ticket");
-const { PLATFORM_ROLES } = require("../middleware/scope");
+const { validateCreateOrg, cleanString } = require("../middleware/validator");
 
 async function enrichOrganizationCounts(orgDocs) {
   if (!orgDocs) return null;
@@ -63,7 +63,11 @@ router.get("/organizations", async (req, res, next) => {
 // GET /api/organizations/slug/:slug
 router.get("/organizations/slug/:slug", async (req, res, next) => {
   try {
-    const { slug } = req.params;
+    const slug = cleanString(req.params.slug)?.toLowerCase();
+    if (!slug) {
+      return res.status(400).json({ error: "Invalid organization slug" });
+    }
+
     const { isPlatformScope, organizationId } = req.userScope;
 
     const org = await Organization.findOne({ slug, isActive: true });
@@ -85,7 +89,11 @@ router.get("/organizations/slug/:slug", async (req, res, next) => {
 // GET /api/organizations/:id
 router.get("/organizations/:id", async (req, res, next) => {
   try {
-    const { id } = req.params;
+    const id = cleanString(req.params.id);
+    if (!id) {
+      return res.status(400).json({ error: "Invalid organization id" });
+    }
+
     const { isPlatformScope, organizationId } = req.userScope;
 
     const org = await Organization.findOne({ id, isActive: true });
@@ -105,28 +113,24 @@ router.get("/organizations/:id", async (req, res, next) => {
 });
 
 // POST /api/organizations
-router.post("/organizations", async (req, res, next) => {
+router.post("/organizations", validateCreateOrg, async (req, res, next) => {
   try {
-    const { isPlatformScope, role } = req.userScope;
+    const { isPlatformScope } = req.userScope;
     if (!isPlatformScope) {
       return res.status(403).json({ error: "Only platform users can create organizations" });
     }
 
     const { name, slug, description } = req.body;
-    if (!name || !slug) {
-      return res.status(400).json({ error: "Name and slug are required" });
-    }
 
-    const cleanSlug = slug.trim().toLowerCase().replace(/[^a-z0-9-]/g, "-");
-    const existing = await Organization.findOne({ slug: cleanSlug });
+    const existing = await Organization.findOne({ slug });
     if (existing) {
-      return res.status(409).json({ error: "Organization with this slug already exists" });
+      return res.status(409).json({ error: "An organization with this slug already exists" });
     }
 
     const newOrg = await Organization.create({
-      id: `org-${cleanSlug}`,
+      id: `org-${slug}`,
       name: name.trim(),
-      slug: cleanSlug,
+      slug,
       description: description || "",
       isActive: true,
       archivedAt: null,
@@ -148,7 +152,11 @@ router.put("/organizations/:id", async (req, res, next) => {
       return res.status(403).json({ error: "Only platform users can edit organizations" });
     }
 
-    const { id } = req.params;
+    const id = cleanString(req.params.id);
+    if (!id) {
+      return res.status(400).json({ error: "Invalid organization id" });
+    }
+
     const { name, slug, description } = req.body;
 
     const org = await Organization.findOne({ id, isActive: true });
@@ -156,9 +164,29 @@ router.put("/organizations/:id", async (req, res, next) => {
       return res.status(404).json({ error: "Organization not found" });
     }
 
-    if (name) org.name = name.trim();
-    if (slug) org.slug = slug.trim().toLowerCase().replace(/[^a-z0-9-]/g, "-");
-    if (description !== undefined) org.description = description;
+    if (name) {
+      const cleanName = cleanString(name);
+      if (!cleanName || cleanName.length < 2 || cleanName.length > 100) {
+        return res.status(400).json({ error: "Name must be between 2 and 100 characters" });
+      }
+      org.name = cleanName;
+    }
+
+    if (slug) {
+      const cleanSlug = cleanString(slug)?.toLowerCase();
+      if (!cleanSlug || cleanSlug.length < 2 || cleanSlug.length > 50) {
+        return res.status(400).json({ error: "Slug must be between 2 and 50 characters" });
+      }
+      const existing = await Organization.findOne({ slug: cleanSlug, id: { $ne: id } });
+      if (existing) {
+        return res.status(409).json({ error: "An organization with this slug already exists" });
+      }
+      org.slug = cleanSlug;
+    }
+
+    if (description !== undefined) {
+      org.description = typeof description === "string" ? description.trim() : "";
+    }
 
     await org.save();
     const enriched = await enrichOrganizationCounts(org);
@@ -176,7 +204,11 @@ router.delete("/organizations/:id", async (req, res, next) => {
       return res.status(403).json({ error: "Only platform users can archive organizations" });
     }
 
-    const { id } = req.params;
+    const id = cleanString(req.params.id);
+    if (!id) {
+      return res.status(400).json({ error: "Invalid organization id" });
+    }
+
     const org = await Organization.findOne({ id, isActive: true });
     if (!org) {
       return res.status(404).json({ error: "Organization not found" });

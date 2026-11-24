@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/select";
 import { PermissionGate } from "@/components/permissions/permission-gate";
 import { useEditTicket } from "../hooks/use-tickets";
+import { useUsers } from "@/features/auth/hooks/use-auth";
 import { getUsers } from "@/services/storage";
 import { filterByOrg } from "@/lib/organization-filter";
 import { useOrganization } from "@/hooks/use-organization";
@@ -40,12 +41,20 @@ import {
 import type { Ticket } from "@/features/tickets/types";
 
 const editTicketSchema = z.object({
-  title: z.string().min(1, "Title is required"),
-  description: z.string().min(1, "Description is required"),
+  title: z
+    .string()
+    .trim()
+    .min(1, "Title is required")
+    .max(200, "Title cannot exceed 200 characters"),
+  description: z
+    .string()
+    .trim()
+    .min(1, "Description is required")
+    .max(5000, "Description cannot exceed 5000 characters"),
   status: z.enum(["open", "in_progress", "resolved", "closed"]),
   priority: z.enum(["low", "medium", "high", "critical"]),
   assigneeId: z.string().nullable(),
-  tags: z.string(),
+  tags: z.string().max(300, "Tags string cannot exceed 300 characters"),
 });
 
 type EditTicketForm = z.infer<typeof editTicketSchema>;
@@ -65,9 +74,11 @@ export function TicketEditDialog({ ticket, open: controlledOpen, onOpenChange: c
   const { hasPermission } = usePermission();
   const canAssign = hasPermission("tickets:assign");
 
+  const { data: allUsers = [] } = useUsers();
+  const sourceUsers = allUsers.length > 0 ? allUsers : getUsers();
   const users = useMemo(
-    () => filterByOrg(getUsers().filter((u) => u.organizationId !== null), scope),
-    [scope]
+    () => filterByOrg(sourceUsers.filter((u) => u.organizationId !== null), scope),
+    [sourceUsers, scope]
   );
 
   const {
@@ -118,8 +129,8 @@ export function TicketEditDialog({ ticket, open: controlledOpen, onOpenChange: c
       });
       toast.success("Ticket updated successfully");
       setOpen(false);
-    } catch {
-      toast.error("Failed to update ticket");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to update ticket");
     }
   };
 

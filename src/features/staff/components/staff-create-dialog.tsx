@@ -33,8 +33,17 @@ import { useSession } from "@/hooks/use-session";
 import { isPlatformRole } from "@/lib/organization-filter";
 
 const createStaffSchema = z.object({
-  name: z.string().min(1, "Name is required"),
-  email: z.string().min(1, "Email is required").email("Invalid email format"),
+  name: z
+    .string()
+    .trim()
+    .min(1, "Name is required")
+    .max(100, "Name cannot exceed 100 characters"),
+  email: z
+    .string()
+    .trim()
+    .min(1, "Email is required")
+    .email("Invalid email format")
+    .max(255, "Email cannot exceed 255 characters"),
   role: z.enum(["super_admin", "auditor", "org_admin", "team_lead", "agent"]),
   organizationId: z.string().nullable(),
   isActive: z.boolean(),
@@ -107,8 +116,8 @@ export function StaffCreateDialog() {
       toast.success("Staff member created successfully");
       setOpen(false);
       reset();
-    } catch {
-      toast.error("Failed to create staff member");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to create staff member");
     }
   };
 
