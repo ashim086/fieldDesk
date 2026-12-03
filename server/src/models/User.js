@@ -27,6 +27,11 @@ const userSchema = new mongoose.Schema(
       type: String,
       default: "",
     },
+    passwordHash: {
+      type: String,
+      required: true,
+      select: false,
+    },
     role: {
       type: String,
       enum: ROLES,
@@ -58,6 +63,7 @@ userSchema.set("toJSON", {
   virtuals: true,
   transform: (doc, ret) => {
     delete ret._id;
+    delete ret.passwordHash;
     return ret;
   },
 });

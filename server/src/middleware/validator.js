@@ -13,18 +13,70 @@ function cleanString(val) {
   return val.trim();
 }
 
+function isValidPassword(password) {
+  return (
+    typeof password === "string" &&
+    password.length >= 8 &&
+    password.length <= 128 &&
+    /[a-zA-Z]/.test(password) &&
+    /[0-9]/.test(password)
+  );
+}
+
 /**
  * Validate and sanitize login request
  */
 function validateLogin(req, res, next) {
-  const userId = cleanString(req.body.userId);
-  if (!userId) {
-    return res.status(400).json({ error: "Valid userId string is required" });
+  const email = cleanString(req.body.email)?.toLowerCase();
+  const password = req.body.password;
+
+  if (!email || !EMAIL_REGEX.test(email)) {
+    return res.status(400).json({ error: "A valid email address is required" });
   }
-  if (userId.length > 50) {
-    return res.status(400).json({ error: "userId is too long" });
+  if (typeof password !== "string" || password.length === 0 || password.length > 128) {
+    return res.status(400).json({ error: "Password is required" });
   }
-  req.body.userId = userId;
+
+  req.body.email = email;
+  next();
+}
+
+/**
+ * Validate self-service organization registration
+ */
+function validateRegister(req, res, next) {
+  const name = cleanString(req.body.name);
+  const email = cleanString(req.body.email)?.toLowerCase();
+  const password = req.body.password;
+  const organizationName = cleanString(req.body.organizationName);
+  const organizationSlug = cleanString(req.body.organizationSlug)?.toLowerCase();
+
+  if (!name || name.length < 2 || name.length > 100) {
+    return res.status(400).json({ error: "Name must be between 2 and 100 characters" });
+  }
+  if (!email || !EMAIL_REGEX.test(email) || email.length > 255) {
+    return res.status(400).json({ error: "A valid email address is required" });
+  }
+  if (!isValidPassword(password)) {
+    return res.status(400).json({
+      error: "Password must be 8-128 characters and include at least one letter and one number",
+    });
+  }
+  if (!organizationName || organizationName.length < 2 || organizationName.length > 100) {
+    return res.status(400).json({ error: "Organization name must be between 2 and 100 characters" });
+  }
+  if (organizationSlug) {
+    if (!SLUG_REGEX.test(organizationSlug) || organizationSlug.length < 2 || organizationSlug.length > 50) {
+      return res.status(400).json({
+        error: "Organization slug must contain only lowercase letters, numbers, and hyphens",
+      });
+    }
+  }
+
+  req.body.name = name;
+  req.body.email = email;
+  req.body.organizationName = organizationName;
+  if (organizationSlug) req.body.organizationSlug = organizationSlug;
   next();
 }
 
@@ -141,7 +193,7 @@ function validateUpdateTicket(req, res, next) {
  * Validate staff creation
  */
 function validateCreateStaff(req, res, next) {
-  const { name, email, role, organizationId } = req.body;
+  const { name, email, role, organizationId, password } = req.body;
 
   const cleanName = cleanString(name);
   if (!cleanName || cleanName.length < 1) {
@@ -163,6 +215,12 @@ function validateCreateStaff(req, res, next) {
     return res.status(400).json({ error: `Invalid role. Must be one of: ${ROLES.join(", ")}` });
   }
 
+  if (!isValidPassword(password)) {
+    return res.status(400).json({
+      error: "Password must be 8-128 characters and include at least one letter and one number",
+    });
+  }
+
   req.body.name = cleanName;
   req.body.email = cleanEmail;
   next();
@@ -172,7 +230,7 @@ function validateCreateStaff(req, res, next) {
  * Validate staff update
  */
 function validateUpdateStaff(req, res, next) {
-  const { name, email, role } = req.body;
+  const { name, email, role, password } = req.body;
 
   if (name !== undefined) {
     const cleanName = cleanString(name);
@@ -198,6 +256,12 @@ function validateUpdateStaff(req, res, next) {
 
   if (role !== undefined && !ROLES.includes(role)) {
     return res.status(400).json({ error: `Invalid role. Must be one of: ${ROLES.join(", ")}` });
+  }
+
+  if (password !== undefined && !isValidPassword(password)) {
+    return res.status(400).json({
+      error: "Password must be 8-128 characters and include at least one letter and one number",
+    });
   }
 
   next();
@@ -237,6 +301,8 @@ function validateCreateOrg(req, res, next) {
 
 module.exports = {
   validateLogin,
+  validateRegister,
+  isValidPassword,
   validateCreateTicket,
   validateUpdateTicket,
   validateCreateStaff,

@@ -6,6 +6,10 @@ const User = require("../models/User");
 const Ticket = require("../models/Ticket");
 const Permission = require("../models/Permission");
 const AgentPerformance = require("../models/AgentPerformance");
+const bcrypt = require("bcryptjs");
+const { defaultPermissionsMap } = require("../lib/permissions");
+
+const SEED_PASSWORD = process.env.SEED_PASSWORD || "Password123!";
 
 const organizationsData = [
   {
@@ -387,61 +391,38 @@ const ticketsData = [
   },
 ];
 
-const defaultPermissionsMap = {
-  super_admin: [
-    "tickets:view",
-    "tickets:create",
-    "tickets:edit",
-    "tickets:assign",
-    "tickets:delete",
-    "staff:view",
-    "staff:manage",
-    "organizations:view",
-    "organizations:manage",
-    "analytics:view",
-    "permissions:view",
-    "permissions:manage",
-    "settings:view",
-  ],
-  auditor: [
-    "tickets:view",
-    "staff:view",
-    "organizations:view",
-    "analytics:view",
-  ],
-  org_admin: [
-    "tickets:view",
-    "tickets:create",
-    "tickets:edit",
-    "tickets:assign",
-    "tickets:delete",
-    "staff:view",
-    "staff:manage",
-    "analytics:view",
-    "settings:view",
-  ],
-  team_lead: [
-    "tickets:view",
-    "tickets:create",
-    "tickets:edit",
-    "tickets:assign",
-    "staff:view",
-    "analytics:view",
-  ],
-  agent: [
-    "tickets:view",
-    "tickets:create",
-  ],
-};
-
 const agentPerformanceSeed = [
   { userId: "user-ag-1", agentName: "Pemba Sherpa", assignedCount: 6, resolvedCount: 4, avgResolutionHours: 28 },
   { userId: "user-ag-2", agentName: "Laxmi Tamang", assignedCount: 5, resolvedCount: 3, avgResolutionHours: 36 },
   { userId: "user-ag-3", agentName: "Kiran Rai", assignedCount: 4, resolvedCount: 2, avgResolutionHours: 42 },
 ];
 
+async function ensureSeedCredentials() {
+  const seedHash = await bcrypt.hash(SEED_PASSWORD, 12);
+  let migrated = 0;
+
+  for (const seedUser of usersData) {
+    const existing = await User.findOne({ email: seedUser.email }).select("+passwordHash");
+    if (existing && !existing.passwordHash) {
+      await User.updateOne(
+        { id: existing.id },
+        { $set: { passwordHash: seedHash } },
+        { runValidators: false }
+      );
+      migrated += 1;
+    }
+  }
+
+  if (migrated > 0) {
+    console.log(`[Seed] Added login credentials to ${migrated} existing users.`);
+  }
+
+  return seedHash;
+}
+
 async function seedDatabase(force = false) {
   try {
+    const seedHash = await ensureSeedCredentials();
     const orgCount = await Organization.countDocuments();
     if (orgCount > 0 && !force) {
       console.log(`[Seed] Database already populated (${orgCount} organizations found). Skipping.`);
@@ -464,8 +445,10 @@ async function seedDatabase(force = false) {
     await Organization.insertMany(organizationsData);
     console.log(`[Seed] Inserted ${organizationsData.length} organizations.`);
 
-    // Insert users
-    await User.insertMany(usersData);
+    // Insert users with hashed passwords
+    await User.insertMany(
+      usersData.map((user) => ({ ...user, passwordHash: seedHash }))
+    );
     console.log(`[Seed] Inserted ${usersData.length} users.`);
 
     // Insert tickets

@@ -4,25 +4,23 @@ const Ticket = require("../models/Ticket");
 const Organization = require("../models/Organization");
 const User = require("../models/User");
 const AgentPerformance = require("../models/AgentPerformance");
+const { requireAuth, authorize } = require("../middleware/auth");
+const { resolveOrgScope } = require("../middleware/tenant");
 
-// Helper to get scoped ticket query
+router.use(requireAuth);
+router.use(authorize("analytics:view"));
+
 async function getScopedTicketFilter(req) {
-  const { isPlatformScope, organizationId, role, userId } = req.userScope;
-  const activeOrgs = await Organization.find({ isActive: true }).select("id");
-  const activeOrgIds = activeOrgs.map((o) => o.id);
+  const scope = await resolveOrgScope(req);
 
   const filter = {
-    organizationId: { $in: activeOrgIds },
+    organizationId: scope.all
+      ? { $in: scope.activeOrganizationIds }
+      : scope.organizationId,
   };
 
-  if (req.query.organizationId && req.query.organizationId !== "all") {
-    filter.organizationId = req.query.organizationId;
-  } else if (!isPlatformScope) {
-    filter.organizationId = organizationId;
-  }
-
-  if (role === "agent") {
-    filter.assigneeId = userId;
+  if (req.user.role === "agent") {
+    filter.assigneeId = req.user.id;
   }
 
   return filter;
@@ -125,16 +123,16 @@ router.get("/analytics/distribution", async (req, res, next) => {
 // GET /api/analytics/org-breakdown
 router.get("/analytics/org-breakdown", async (req, res, next) => {
   try {
+    const scope = await resolveOrgScope(req);
     const filter = await getScopedTicketFilter(req);
     const tickets = await Ticket.find(filter);
-    const organizations = await Organization.find({ isActive: true });
+
+    const organizationQuery = scope.all
+      ? { isActive: true, id: { $in: scope.activeOrganizationIds } }
+      : { isActive: true, id: scope.organizationId };
+    const organizations = await Organization.find(organizationQuery);
 
     const breakdown = organizations
-      .filter((org) =>
-        req.userScope.isPlatformScope && !req.userScope.organizationId
-          ? true
-          : org.id === req.userScope.organizationId
-      )
       .map((org) => ({
         orgName: org.name,
         count: tickets.filter((t) => t.organizationId === org.id).length,
@@ -188,14 +186,14 @@ router.get("/analytics/avg-resolution", async (req, res, next) => {
 // GET /api/analytics/agent-performance
 router.get("/analytics/agent-performance", async (req, res, next) => {
   try {
-    const { isPlatformScope, organizationId } = req.userScope;
-    const userFilter = { role: "agent", isActive: true };
-
-    if (!isPlatformScope) {
-      userFilter.organizationId = organizationId;
-    } else if (req.query.organizationId && req.query.organizationId !== "all") {
-      userFilter.organizationId = req.query.organizationId;
-    }
+    const scope = await resolveOrgScope(req);
+    const userFilter = {
+      role: "agent",
+      isActive: true,
+      organizationId: scope.all
+        ? { $in: scope.activeOrganizationIds }
+        : scope.organizationId,
+    };
 
     const agents = await User.find(userFilter);
     const agentIds = agents.map((a) => a.id);
@@ -214,9 +212,7 @@ router.get("/analytics/agent-performance", async (req, res, next) => {
 router.get("/analytics/recent", async (req, res, next) => {
   try {
     const filter = await getScopedTicketFilter(req);
-    const tickets = await Ticket.find(filter)
-      .sort({ updatedAt: -1 })
-      .limit(8);
+    const tickets = await Ticket.find(filter).sort({ updatedAt: -1 }).limit(8);
 
     res.json(tickets);
   } catch (error) {

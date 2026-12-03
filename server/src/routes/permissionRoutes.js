@@ -1,7 +1,15 @@
 const express = require("express");
 const router = express.Router();
 const Permission = require("../models/Permission");
-const { defaultPermissionsMap } = require("../seed/seedData");
+const {
+  ROLES,
+  defaultPermissionsMap,
+} = require("../lib/permissions");
+const { requireAuth, requireSuperAdmin } = require("../middleware/auth");
+
+const VALID_PERMISSIONS = new Set(Object.values(defaultPermissionsMap).flat());
+
+router.use(requireAuth);
 
 // Helper to format permission documents into Record<Role, Permission[]>
 async function getFormattedPermissions() {
@@ -11,7 +19,6 @@ async function getFormattedPermissions() {
     map[doc.role] = doc.permissions;
   }
 
-  // Ensure all roles exist
   for (const role of Object.keys(defaultPermissionsMap)) {
     if (!map[role]) {
       map[role] = defaultPermissionsMap[role] || [];
@@ -21,46 +28,66 @@ async function getFormattedPermissions() {
   return map;
 }
 
+function validatePermissionMap(map) {
+  if (!map || typeof map !== "object" || Array.isArray(map)) {
+    return "Invalid permission map";
+  }
+
+  for (const [role, permissions] of Object.entries(map)) {
+    if (!ROLES.includes(role)) {
+      return `Unknown role: ${role}`;
+    }
+    if (!Array.isArray(permissions)) {
+      return `Permissions for ${role} must be an array`;
+    }
+    for (const permission of permissions) {
+      if (typeof permission !== "string" || !VALID_PERMISSIONS.has(permission)) {
+        return `Unknown permission: ${permission}`;
+      }
+    }
+  }
+
+  return null;
+}
+
 // GET /api/permissions - Return permission map
-router.get("/permissions", async (req, res, next) => {
+router.get("/permissions", requireSuperAdmin, async (req, res, next) => {
   try {
-    const map = await getFormattedPermissions();
-    res.json(map);
+    res.json(await getFormattedPermissions());
   } catch (error) {
     next(error);
   }
 });
 
 // PUT /api/permissions - Save complete permission map
-router.put("/permissions", async (req, res, next) => {
+router.put("/permissions", requireSuperAdmin, async (req, res, next) => {
   try {
-    const newMap = req.body;
-    if (!newMap || typeof newMap !== "object") {
-      return res.status(400).json({ error: "Invalid permission map" });
+    const validationError = validatePermissionMap(req.body);
+    if (validationError) {
+      return res.status(400).json({ error: validationError });
     }
 
-    const updates = Object.entries(newMap).map(([role, permissions]) =>
+    const updates = Object.entries(req.body).map(([role, permissions]) =>
       Permission.findOneAndUpdate(
         { role },
-        { role, permissions: Array.isArray(permissions) ? permissions : [] },
+        { role, permissions },
         { upsert: true, new: true }
       )
     );
 
     await Promise.all(updates);
-    const updatedMap = await getFormattedPermissions();
-    res.json(updatedMap);
+    res.json(await getFormattedPermissions());
   } catch (error) {
     next(error);
   }
 });
 
 // PATCH /api/permissions/toggle - Toggle single permission for a role
-router.patch("/permissions/toggle", async (req, res, next) => {
+router.patch("/permissions/toggle", requireSuperAdmin, async (req, res, next) => {
   try {
     const { role, permission } = req.body;
-    if (!role || !permission) {
-      return res.status(400).json({ error: "Role and permission are required" });
+    if (!ROLES.includes(role) || !VALID_PERMISSIONS.has(permission)) {
+      return res.status(400).json({ error: "Valid role and permission are required" });
     }
 
     let roleDoc = await Permission.findOne({ role });
@@ -79,15 +106,14 @@ router.patch("/permissions/toggle", async (req, res, next) => {
     }
 
     await roleDoc.save();
-    const updatedMap = await getFormattedPermissions();
-    res.json(updatedMap);
+    res.json(await getFormattedPermissions());
   } catch (error) {
     next(error);
   }
 });
 
 // POST /api/permissions/reset - Reset to default seed permissions
-router.post("/permissions/reset", async (req, res, next) => {
+router.post("/permissions/reset", requireSuperAdmin, async (req, res, next) => {
   try {
     await Permission.deleteMany({});
     const docs = Object.entries(defaultPermissionsMap).map(([role, permissions]) => ({
@@ -96,8 +122,7 @@ router.post("/permissions/reset", async (req, res, next) => {
     }));
     await Permission.insertMany(docs);
 
-    const map = await getFormattedPermissions();
-    res.json(map);
+    res.json(await getFormattedPermissions());
   } catch (error) {
     next(error);
   }

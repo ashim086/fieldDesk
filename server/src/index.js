@@ -4,10 +4,10 @@ const cors = require("cors");
 const helmet = require("helmet");
 const morgan = require("morgan");
 const rateLimit = require("express-rate-limit");
+const cookieParser = require("cookie-parser");
 
 const connectDB = require("./config/db");
 const { seedDatabase } = require("./seed/seedData");
-const { extractScope } = require("./middleware/scope");
 const errorHandler = require("./middleware/errorHandler");
 
 const authRoutes = require("./routes/authRoutes");
@@ -20,6 +20,7 @@ const analyticsRoutes = require("./routes/analyticsRoutes");
 const app = express();
 const PORT = process.env.PORT || 5000;
 const CLIENT_URL = process.env.CLIENT_URL || "http://localhost:3000";
+app.set("trust proxy", 1);
 
 // Security headers with Helmet
 app.use(
@@ -43,15 +44,26 @@ app.use(
     },
     credentials: true,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: [
-      "Content-Type",
-      "Authorization",
-      "x-user-id",
-      "x-role",
-      "x-organization-id",
-    ],
+    allowedHeaders: ["Content-Type", "Authorization"],
   })
 );
+
+app.use(cookieParser());
+
+// CSRF defense in depth: reject cross-origin state-changing requests.
+// Missing Origin is allowed for non-browser clients that authenticate with a Bearer token.
+app.use((req, res, next) => {
+  if (!["POST", "PUT", "PATCH", "DELETE"].includes(req.method)) {
+    return next();
+  }
+
+  const origin = req.headers.origin;
+  if (origin && !allowedOrigins.includes(origin)) {
+    return res.status(403).json({ error: "Cross-origin request blocked" });
+  }
+
+  next();
+});
 
 // Payload size limits to protect against Denial-of-Service attacks
 app.use(express.json({ limit: "1mb" }));
@@ -66,13 +78,14 @@ const apiLimiter = rateLimit({
   message: { error: "Too many requests from this IP address, please try again later." },
 });
 
-// Stricter rate limiting for login attempts (60 attempts per 15 minutes)
+// Stricter rate limiting for login/register attempts (20 attempts per 15 minutes)
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 60,
+  max: 20,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { error: "Too many login attempts, please try again in 15 minutes." },
+  skipSuccessfulRequests: true,
+  message: { error: "Too many authentication attempts, please try again in 15 minutes." },
 });
 
 // Request logging in development
@@ -91,11 +104,9 @@ app.get("/api/health", (req, res) => {
 });
 
 // Apply rate limiters
-app.use("/api/auth", authLimiter);
+app.use("/api/auth/login", authLimiter);
+app.use("/api/auth/register", authLimiter);
 app.use("/api", apiLimiter);
-
-// Scoping middleware for multi-tenancy and RBAC
-app.use("/api", extractScope);
 
 // API Routes
 app.use("/api", authRoutes);
